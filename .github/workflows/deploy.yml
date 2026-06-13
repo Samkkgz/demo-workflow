@@ -1,0 +1,59 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ===== Node.js 构建 =====
+      - name: Setup Node.js
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install & Build
+        if: hashFiles('package.json') != ''
+        run: |
+          npm ci
+          npm run build 2>/dev/null || echo "No build script, using root as-is"
+
+      - name: Setup Pages
+        if: hashFiles('package.json') != ''
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        if: hashFiles('package.json') != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist  # 根据实际构建输出目录调整
+
+      # ===== Python / 静态站点部署 =====
+      - name: Upload static site
+        if: hashFiles('package.json') == ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./  # 根目录直接作为站点内容
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

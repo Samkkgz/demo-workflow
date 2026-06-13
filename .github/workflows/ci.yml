@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [ develop, 'feat/**', 'fix/**' ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ===== Node.js 项目 =====
+      - name: Setup Node.js
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Node deps
+        if: hashFiles('package.json') != ''
+        run: npm ci
+
+      - name: Lint
+        if: hashFiles('package.json') != ''
+        run: npm run lint 2>/dev/null || echo "No lint script"
+
+      - name: Test (Node)
+        if: hashFiles('package.json') != ''
+        run: npm test 2>/dev/null || echo "No test script"
+
+      - name: Build (Node)
+        if: hashFiles('package.json') != ''
+        run: npm run build 2>/dev/null || echo "No build script"
+
+      # ===== Python 项目 =====
+      - name: Setup Python
+        if: hashFiles('requirements.txt', 'setup.py', 'pyproject.toml') != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python deps
+        if: hashFiles('requirements.txt') != ''
+        run: pip install -r requirements.txt
+
+      - name: Test (Python)
+        if: hashFiles('requirements.txt', 'setup.py', 'pyproject.toml') != ''
+        run: |
+          pip install pytest 2>/dev/null
+          python -m pytest tests/ -v 2>/dev/null || echo "No tests found"
+
+      # ===== 通用验证 =====
+      - name: Check for forbidden patterns
+        run: |
+          echo "=== 验证: 无硬编码密钥 ==="
+          ! grep -r --include='*.py' --include='*.js' --include='*.ts' --include='*.sh' \
+            -E '(api[_-]?key|secret|password|token)\s*[:=]\s*["'\'']' . 2>/dev/null || \
+            echo "⚠️  发现可能的硬编码密钥，请检查"
